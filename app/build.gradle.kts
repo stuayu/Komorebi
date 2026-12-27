@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -6,6 +8,12 @@ plugins {
 //    id("kotlin-kapt")
     id("com.google.devtools.ksp")
     alias(libs.plugins.baselineprofile)
+}
+
+// 自ビルドの署名鍵の場所とパスワードは git 管理外の local.properties から読む(リポジトリには書かない)
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
 }
 
 android {
@@ -57,8 +65,22 @@ android {
     // 指定しない場合は最新が使われますが、固定したほうがビルドが安定します
     // ndkVersion = "25.1.8937393"
 
+    // 自ビルドの署名鍵。local.properties に指定がなければ、これまでどおり未署名で出力する
+    val storeFilePath = localProperties.getProperty("komorebi.storeFile")
+    if (storeFilePath != null) {
+        signingConfigs {
+            create("own") {
+                storeFile = file(storeFilePath)
+                storePassword = localProperties.getProperty("komorebi.storePassword")
+                keyAlias = localProperties.getProperty("komorebi.keyAlias")
+                keyPassword = localProperties.getProperty("komorebi.keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("own")
             isMinifyEnabled = true       // R8 による最適化と未使用コードの削除(低性能端末の描画を軽くする)
 //            isShrinkResources = true     // 未使用の画像やリソースも削除
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
