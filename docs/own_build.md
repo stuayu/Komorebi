@@ -21,6 +21,7 @@ komorebi.keyPassword=<パスワード>
 
 `stuayu-main` に push すると `.github/workflows/own-release.yml` が APK を作り、
 プレリリース `stuayu-latest` の中身(APK と `version.json`)を差し替えます。
+初回の手動インストールには短縮 URL https://is.gd/komorebi_tv (Universal APK)が使えます。
 アプリの更新元はこの `version.json` です。`versionCode` は `1000 + 実行番号` になります。
 
 署名には次の Secrets を使います(Variables は暗号化されないので使わないこと)。

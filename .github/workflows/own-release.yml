@@ -89,7 +89,10 @@ jobs:
             '{versionCode:$code, versionName:$name, releaseNotes:$notes, apkUrl:$url} | . + {beta: .}' \
             > dist/version.json
 
-          body="自ビルド版(正式リリースではありません)。$KOMOREBI_VERSION_NAME / $GITHUB_SHA"
+          body=$(printf '%s\n\n%s\n%s' \
+            "自ビルド版(正式リリースではありません)。" \
+            "短縮URL(Fire TV の Downloader などで入力): https://is.gd/komorebi_tv" \
+            "版: $KOMOREBI_VERSION_NAME / $GITHUB_SHA")
           gh release view "$RELEASE_TAG" > /dev/null 2>&1 ||
             gh release create "$RELEASE_TAG" --prerelease --target "$GITHUB_SHA" --title "自ビルド版(最新)" --notes "$body"
           gh release edit "$RELEASE_TAG" --notes "$body"
