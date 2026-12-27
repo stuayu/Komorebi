@@ -17,12 +17,20 @@ komorebi.keyPassword=<パスワード>
 鍵ファイルとパスワードは必ず別の場所にも控えてください。失くすと上書き更新できる APK を作れなくなります。
 鍵はリポジトリに入れないでください。
 
-## 自動更新
+## CI と自動更新
 
-更新元は `stuayu/Komorebi` の `stuayu-main` ブランチの `version.json` です。新しい版を出す手順:
+`stuayu-main` に push すると `.github/workflows/own-release.yml` が APK を作り、
+プレリリース `stuayu-latest` の中身(APK と `version.json`)を差し替えます。
+アプリの更新元はこの `version.json` です。`versionCode` は `1000 + 実行番号` になります。
 
-1. `app/build.gradle.kts` の `versionCode` を上げる
-2. `./gradlew :app:assembleRelease` でビルドする(**毎回同じ鍵**で署名する。鍵が違うと上書きできない)
-3. GitHub Releases にタグ `stuayu-<versionCode>` を作り、Universal APK を
-   `Komorebi-universal-release.apk` の名前で添付する
-4. `version.json` の `versionCode` / `apkUrl` を更新して push する(`beta` 側も同じ内容にする)
+署名には次の Secrets を使います(Variables は暗号化されないので使わないこと)。
+
+| 名前 | 内容 |
+|---|---|
+| `KOMOREBI_KEYSTORE_BASE64` | 鍵ファイルを base64 にしたもの |
+| `KOMOREBI_KEYSTORE_PASSWORD` | 鍵ファイルのパスワード |
+| `KOMOREBI_KEY_ALIAS` | 鍵の別名 |
+| `KOMOREBI_KEY_PASSWORD` | 鍵のパスワード |
+
+手元でビルドした版は `versionCode` が 20 なので、CI 版の更新通知が出ます。
+CI 版から手元の版へ戻すには、一度アンインストールする必要があります。

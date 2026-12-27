@@ -34,8 +34,9 @@ android {
         applicationId = "com.beeregg2001.Komorebi"
         minSdk = 24
         targetSdk = 34
-        versionCode = 20 // 数値を1つ上げる
-        versionName = "1.2.0-beta"
+        // 自ビルドの CI では実行のたびに番号を上げる。手元のビルドは従来の値
+        versionCode = providers.environmentVariable("KOMOREBI_VERSION_CODE").orNull?.toInt() ?: 20
+        versionName = providers.environmentVariable("KOMOREBI_VERSION_NAME").orNull ?: "1.2.0-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

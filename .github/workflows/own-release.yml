@@ -1,0 +1,98 @@
+# 自ビルド版の APK を作り、固定のプレリリースの中身を差し替える(stuayu-main 専用)
+name: own-release
+
+on:
+  push:
+    branches: [stuayu-main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: own-release
+
+env:
+  RELEASE_TAG: stuayu-latest
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: CMake を入れる
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "cmake;3.30.5" > /dev/null
+
+      - name: フォントを取得する(git 管理外のため)
+        run: |
+          css=$(curl -fsSL "https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100;300;400;500;600;700" -A "Mozilla/5.0")
+          mapfile -t urls < <(echo "$css" | grep -oP 'url\(\K[^)]+\.ttf')
+          [ "${#urls[@]}" -eq 6 ] || { echo "フォントの URL が 6 件ではありません: ${#urls[@]}"; exit 1; }
+          names=(thin light regular medium semibold bold)
+          for i in "${!names[@]}"; do
+            curl -fsSL "${urls[$i]}" -o "app/src/main/res/font/notosansjp_${names[$i]}.ttf"
+          done
+
+      - name: 署名鍵を配置する
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KOMOREBI_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KOMOREBI_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KOMOREBI_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KOMOREBI_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "署名用の Secrets がありません"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "komorebi.storeFile=$RUNNER_TEMP/release.jks"
+            echo "komorebi.storePassword=$KEYSTORE_PASSWORD"
+            echo "komorebi.keyAlias=$KEY_ALIAS"
+            echo "komorebi.keyPassword=$KEY_PASSWORD"
+          } >> local.properties
+
+      - name: ビルドする
+        run: |
+          # 手元のビルド(20)より必ず大きく、実行のたびに増える番号にする
+          echo "KOMOREBI_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "KOMOREBI_VERSION_NAME=1.2.0-beta-stuayu.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          export KOMOREBI_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          export KOMOREBI_VERSION_NAME=1.2.0-beta-stuayu.$GITHUB_RUN_NUMBER
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --console=plain
+
+      - name: 署名を確認する
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs app/build/outputs/apk/release/app-universal-release.apk
+
+      - name: Release の中身を差し替える
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir dist
+          for abi in universal armeabi-v7a arm64-v8a; do
+            cp "app/build/outputs/apk/release/app-$abi-release.apk" "dist/Komorebi-$abi-release.apk"
+          done
+          url="https://github.com/$GH_REPO/releases/download/$RELEASE_TAG/Komorebi-universal-release.apk"
+          jq -n --argjson code "$KOMOREBI_VERSION_CODE" --arg name "$KOMOREBI_VERSION_NAME" \
+            --arg notes "$(git log -1 --format=%s)" --arg url "$url" \
+            '{versionCode:$code, versionName:$name, releaseNotes:$notes, apkUrl:$url} | . + {beta: .}' \
+            > dist/version.json
+
+          body="自ビルド版(正式リリースではありません)。$KOMOREBI_VERSION_NAME / $GITHUB_SHA"
+          gh release view "$RELEASE_TAG" > /dev/null 2>&1 ||
+            gh release create "$RELEASE_TAG" --prerelease --target "$GITHUB_SHA" --title "自ビルド版(最新)" --notes "$body"
+          gh release edit "$RELEASE_TAG" --notes "$body"
+          # APK を先に置き、更新通知の元になる version.json は最後に差し替える
+          gh release upload "$RELEASE_TAG" dist/*.apk --clobber
+          gh release upload "$RELEASE_TAG" dist/version.json --clobber

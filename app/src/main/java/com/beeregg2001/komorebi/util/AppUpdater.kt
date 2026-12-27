@@ -45,9 +45,9 @@ class AppUpdater @Inject constructor(
 
     private val client = OkHttpClient()
 
-    // 自ビルド: 本家ではなく、このフォークの stuayu-main を更新元にする
+    // 自ビルド: 本家ではなく、このフォークの CI が差し替えるプレリリースを更新元にする
     private val versionJsonUrl =
-        "https://raw.githubusercontent.com/stuayu/Komorebi/stuayu-main/version.json"
+        "https://github.com/stuayu/Komorebi/releases/download/stuayu-latest/version.json"
 
     // ★ 修正: 引数に receiveBetaUpdates フラグを追加し、デフォルトは false (Stable) とする
     suspend fun checkForUpdates(receiveBetaUpdates: Boolean = false) = withContext(Dispatchers.IO) {
